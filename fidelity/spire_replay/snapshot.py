@@ -54,7 +54,7 @@ PLAYER_POWER_ALIASES = {
     "Hello": "HELLO_WORLD",
 }
 MONSTER_POWER_ALIASES = {
-    "Anger": "ANGRY",
+    "Anger": "ENRAGE",
     "BeatOfDeath": "BEAT_OF_DEATH",
     "BlockReturnPower": "BLOCK_RETURN",
     "Compulsive": "REACTIVE",

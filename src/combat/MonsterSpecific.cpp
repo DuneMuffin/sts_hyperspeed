@@ -793,7 +793,6 @@ void Monster::takeTurn(BattleContext &bc) {     // todo, maybe for monsters that
         case MMID::HEXAGHOST_ACTIVATE: {// 5
             miscInfo = bc.player.curHp / 12 + 1; // set divider damage
             setMove(MMID::HEXAGHOST_DIVIDER);
-            bc.noOpRollMove();
             break;
         }
 
@@ -3367,7 +3366,6 @@ void Monster::largeSlimeSplit(BattleContext &bc, const MonsterId mediumSlimeType
     bc.monsters.monsterCount = std::min(bc.monsters.monsterCount+1, 4);
 
     bc.noOpRollMove();
-    bc.monsters.extraRollMoveOnTurn.set(idx2, true);
     bc.monsterTurnIdx++;
 }
 

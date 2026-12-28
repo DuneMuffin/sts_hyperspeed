@@ -162,7 +162,7 @@ class StepResult:
     error: str = ""
     candidates: int = 0
     counters: dict = field(default_factory=dict)  # cards/attacks/skills played this turn, for the next step
-    hidden: list = field(default_factory=list)  # [(monster id, misc_info)] of living monsters, for the next step
+    hidden: list = field(default_factory=list)  # [(monster id, misc_info, unique_power_0)] of living monsters, for the next step
     actions_taken: int = 1  # >1 means the recording skipped intermediate states
 
     def summary(self):
@@ -211,18 +211,20 @@ def _turn_counters(result, ended):
 
 
 def _hidden_state(result):
-    return [(m["id"], m["misc_info"]) for m in result.state_dict()["monsters"] if not m["is_gone"]]
+    return [(m["id"], m["misc_info"], m["unique_power_0"]) for m in result.state_dict()["monsters"] if not m["is_gone"]]
 
 
 def _apply_hidden(snapshot, hidden):
     """Fill in monster state the real game does not expose (charge counters,
-    "has used X" flags) from the simulator state that matched the previous step."""
+    "has used X" flags, Hexaghost orb count) from the simulator state that matched the previous step."""
     living = [m for m in snapshot["monsters"] if not m["is_gone"]]
     if not hidden or len(hidden) != len(living):
         return
-    for monster, (monster_id, misc) in zip(living, hidden):
-        if monster["id"] == monster_id and not monster.get("misc_known"):
-            monster["misc_info"] = misc
+    for monster, (monster_id, misc, up0) in zip(living, hidden):
+        if monster["id"] == monster_id:
+            if not monster.get("misc_known"):
+                monster["misc_info"] = misc
+            monster["unique_power_0"] = up0
 
 
 def _search_sequence(battle, target, exact_rng):

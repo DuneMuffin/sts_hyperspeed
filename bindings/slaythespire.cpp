@@ -277,6 +277,9 @@ namespace {
             monster.moveHistory[1] = src.contains("last_move")
                 ? static_cast<MMID>(py::cast<int>(src["last_move"])) : MMID::INVALID;
             monster.miscInfo = src.contains("misc_info") ? py::cast<int>(src["misc_info"]) : 0;
+            if (src.contains("unique_power_0")) {
+                monster.uniquePower0 = py::cast<int>(src["unique_power_0"]);
+            }
             if (src.contains("powers")) {
                 for (const auto item : py::cast<py::list>(src["powers"])) {
                     const auto power = py::cast<py::dict>(item);
@@ -1509,6 +1512,7 @@ PYBIND11_MODULE(slaythespire, m) {
                 d["last_move"] = static_cast<int>(mo.moveHistory[1]);
                 d["move_name"] = std::string(monsterMoveStrings[static_cast<int>(mo.moveHistory[0])]);
                 d["misc_info"] = mo.miscInfo;
+                d["unique_power_0"] = mo.uniquePower0;
                 py::list powers;
                 for (int si = 0; si < static_cast<int>(MonsterStatus::INVALID); ++si) {
                     const auto s = static_cast<MonsterStatus>(si);
