@@ -26,8 +26,12 @@ search::BattleScumSearcher2::BattleScumSearcher2(const BattleContext &bc, search
 void search::BattleScumSearcher2::search(int64_t simulations) {
     g_debug_scum_search = this;
 
+    if (useNormalizedUct && bestActionValue == std::numeric_limits<double>::min()) {
+        bestActionValue = -std::numeric_limits<double>::infinity();
+    }
+
     if (isTerminalState(*rootState)) {
-        auto evaluation = evaluateEndState(*rootState);
+        auto evaluation = evalFnc(*rootState);
         outcomePlayerHp = rootState->player.curHp;
         bestActionSequence = {};
 
@@ -86,7 +90,7 @@ void search::BattleScumSearcher2::step() {
 }
 
 void search::BattleScumSearcher2::updateFromPlayout(const std::vector<Node *> &stack, const std::vector<Action> &actionStack, const BattleContext &endState) {
-    const auto evaluation = evaluateEndState(endState);
+    const auto evaluation = evalFnc(endState);
 
     if (evaluation > bestActionValue) {
         bestActionSequence = actionStack;
@@ -113,11 +117,28 @@ double search::BattleScumSearcher2::evaluateEdge(const search::BattleScumSearche
 
     const auto &edge = parent.edges[edgeIdx];
 
+    if (useNormalizedUct) {
+        if (edge.node.simulationCount == 0) {
+            return std::numeric_limits<double>::infinity();
+        }
+        const double avgEvaluation =
+            edge.node.evaluationSum / static_cast<double>(edge.node.simulationCount);
+        const double evalRange = bestActionValue - minActionValue;
+        const double qualityValue =
+            (evalRange > 1e-9) ? ((avgEvaluation - minActionValue) / evalRange) : 0.5;
+        const double explorationValue = explorationParameter *
+            std::sqrt(std::log(static_cast<double>(parent.simulationCount) + 1.0)
+                      / static_cast<double>(edge.node.simulationCount));
+        return qualityValue + explorationValue;
+    }
+
     double qualityValue = 0;
     if (!bestActionSequence.empty()) {
         auto avgEvaluation = edge.node.evaluationSum / (edge.node.simulationCount+1);
         double evalRange = bestActionValue - minActionValue;
-        qualityValue = avgEvaluation / evalRange;
+        if (evalRange > 1e-9) {
+            qualityValue = avgEvaluation / evalRange;
+        }
     }
 
     double explorationValue = explorationParameter *

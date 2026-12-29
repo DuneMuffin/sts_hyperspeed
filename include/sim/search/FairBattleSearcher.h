@@ -18,6 +18,18 @@ namespace sts::search {
         POOLED_MEAN = 1,
     };
 
+    struct TerminalPricingTable {
+        bool enabled = false;
+        int maxHp = 0;
+        int startMaxHp = 0;
+        std::vector<int> trackedSlots;
+        std::vector<int> trackedPotionIds;
+        std::vector<double> values;  // size = (1 << trackedSlots.size()) * (maxHp + 1)
+        double extraPotionBonus = 0.0;
+        double maxHpBonus = 0.0;
+        double turnPenalty = 0.01;
+    };
+
     struct FairSearchConfig {
         int totalSims = 1000;
         int numDeterminizations = 8;
@@ -25,6 +37,7 @@ namespace sts::search {
         bool fair = true;
         FairAggregation aggregation = FairAggregation::POOLED_MEAN;
         std::uint64_t searchSeed = 1;
+        TerminalPricingTable pricing;
     };
 
     struct FairActionStat {

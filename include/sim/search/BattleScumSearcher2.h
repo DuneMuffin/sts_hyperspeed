@@ -35,6 +35,7 @@ namespace sts::search {
         Node root;
 
         EvalFnc evalFnc;
+        bool useNormalizedUct = false;
         double explorationParameter = 3*sqrt(2);
 
         double bestActionValue = std::numeric_limits<double>::min();

@@ -191,6 +191,10 @@ void search::ScumSearchAgent2::stepOutOfCombatPolicy(GameContext &gc) {
         }
 
         case ScreenState::BOSS_RELIC_REWARDS: {
+            if (pauseOnBossRelic) {
+                paused = true;
+                return;
+            }
             int best = 10000;
             int bestIdx = 0;
 

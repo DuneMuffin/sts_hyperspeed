@@ -9,6 +9,7 @@
 #include "sim/search/BattleScumSearcher2.h"
 
 #include <algorithm>
+#include <cmath>
 #include <tuple>
 #include <unordered_map>
 
@@ -31,6 +32,73 @@ namespace sts::search {
             return task == CardSelectTask::SECRET_TECHNIQUE
                 || task == CardSelectTask::SECRET_WEAPON
                 || task == CardSelectTask::SEEK;
+        }
+
+        double nonMinionHpRatio(const BattleContext &bc) {
+            int curHpTotal = 0;
+            int maxHpTotal = 0;
+            for (int i = 0; i < bc.monsters.monsterCount; ++i) {
+                const auto &m = bc.monsters.arr[i];
+                if (!m.hasStatus<MonsterStatus::MINION>() && m.id != MonsterId::INVALID) {
+                    curHpTotal += m.curHp;
+                    maxHpTotal += m.maxHp;
+                }
+            }
+            if (curHpTotal == 0 || maxHpTotal == 0) {
+                return 0.0;
+            }
+            return static_cast<double>(curHpTotal) / static_cast<double>(maxHpTotal);
+        }
+
+        EvalFnc makeTerminalEvalFnc(const TerminalPricingTable &pricing) {
+            if (!pricing.enabled || pricing.values.empty() || pricing.maxHp <= 0) {
+                return &BattleScumSearcher2::evaluateEndState;
+            }
+            const std::size_t nTracked = pricing.trackedSlots.size();
+            if (nTracked != pricing.trackedPotionIds.size() || nTracked > 5) {
+                return &BattleScumSearcher2::evaluateEndState;
+            }
+            const std::size_t hpStride = static_cast<std::size_t>(pricing.maxHp + 1);
+            const std::size_t required = (1ULL << nTracked) * hpStride;
+            if (pricing.values.size() < required) {
+                return &BattleScumSearcher2::evaluateEndState;
+            }
+
+            return [&pricing, nTracked, hpStride](const BattleContext &endBc) -> double {
+                if (endBc.outcome == Outcome::PLAYER_VICTORY) {
+                    const int hp = std::clamp(endBc.player.curHp, 0, pricing.maxHp);
+                    std::size_t mask = 0;
+                    int matched = 0;
+                    for (std::size_t b = 0; b < nTracked; ++b) {
+                        const int slot = pricing.trackedSlots[b];
+                        if (slot >= 0
+                            && slot < endBc.potionCapacity
+                            && static_cast<int>(endBc.potions[slot]) == pricing.trackedPotionIds[b]) {
+                            mask |= (1ULL << b);
+                            ++matched;
+                        }
+                    }
+                    const int extraPotions = std::max(0, endBc.potionCount - matched);
+                    const int maxHpGain = std::max(0, endBc.player.maxHp - pricing.startMaxHp);
+                    return pricing.values[mask * hpStride + static_cast<std::size_t>(hp)]
+                        + static_cast<double>(extraPotions) * pricing.extraPotionBonus
+                        + static_cast<double>(maxHpGain) * pricing.maxHpBonus
+                        - static_cast<double>(endBc.turn) * pricing.turnPenalty;
+                }
+
+                const bool couldHaveSpikers = endBc.encounter == MonsterEncounter::THREE_SHAPES
+                    || endBc.encounter == MonsterEncounter::FOUR_SHAPES;
+                const double energyPenalty =
+                    endBc.energyWasted * -0.2 * (couldHaveSpikers ? 0.0 : 1.0);
+                const double drawBonus = endBc.cardsDrawn * 0.03;
+                const double aliveScore = static_cast<double>(endBc.monsters.monstersAlive) * -1.0;
+                // Omit potionScore on loss so a dying bot never prefers dying with unused potions.
+                return (1.0 - nonMinionHpRatio(endBc)) * 10.0
+                    + aliveScore
+                    + energyPenalty
+                    + drawBonus
+                    + (static_cast<double>(endBc.turn) * 0.2);
+            };
         }
 
     }  // namespace
@@ -134,13 +202,26 @@ namespace sts::search {
             ? std::max(1, std::min(cfg.numDeterminizations, simBudget))
             : 1;
 
+        const bool usingPricing =
+            cfg.pricing.enabled && !cfg.pricing.values.empty() && cfg.pricing.maxHp > 0
+            && cfg.pricing.trackedSlots.size() == cfg.pricing.trackedPotionIds.size()
+            && cfg.pricing.trackedSlots.size() <= 5
+            && cfg.pricing.values.size()
+                >= (1ULL << cfg.pricing.trackedSlots.size())
+                    * static_cast<std::size_t>(cfg.pricing.maxHp + 1);
+        const EvalFnc evalFnc = makeTerminalEvalFnc(cfg.pricing);
+
         for (int d = 0; d < numDets; ++d) {
             const int simsD = simBudget / numDets + (d < (simBudget % numDets) ? 1 : 0);
             const std::uint64_t detSeed =
                 splitmix64(decisionSeed + static_cast<std::uint64_t>(d) * 0x9E3779B97F4A7C15ULL);
             const BattleContext detBc = cfg.fair ? determinizeBattleContext(bc, detSeed) : bc;
 
-            BattleScumSearcher2 searcher(detBc);
+            BattleScumSearcher2 searcher(detBc, evalFnc);
+            if (usingPricing) {
+                searcher.useNormalizedUct = true;
+                searcher.explorationParameter = std::sqrt(2.0);
+            }
             searcher.search(simsD);
             result.simsUsed += searcher.root.simulationCount;
 

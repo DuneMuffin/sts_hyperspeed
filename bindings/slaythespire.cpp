@@ -373,6 +373,7 @@ PYBIND11_MODULE(slaythespire, m) {
         .def_readwrite("pause_on_rest", &search::ScumSearchAgent2::pauseOnRest, "pause and cede control on the rest site (campfire) screen")
         .def_readwrite("pause_on_shop", &search::ScumSearchAgent2::pauseOnShop, "pause and cede control on the shop screen")
         .def_readwrite("pause_on_event", &search::ScumSearchAgent2::pauseOnEvent, "pause and cede control on event screens that have a real choice")
+        .def_readwrite("pause_on_boss_relic", &search::ScumSearchAgent2::pauseOnBossRelic, "pause on the boss relic reward screen between acts")
         .def_readwrite("pause_on_battle", &search::ScumSearchAgent2::pauseOnBattle, "pause at the start of each battle so the caller can drive combat with its own model")
         .def_readwrite("print_logs", &search::ScumSearchAgent2::printLogs, "when set to true, the agent prints state information as it makes actions")
         .def("seed_rng", [](search::ScumSearchAgent2 &a, std::uint64_t s) {
@@ -1570,6 +1571,18 @@ PYBIND11_MODULE(slaythespire, m) {
         .value("VISITS", search::FairAggregation::VISITS)
         .value("POOLED_MEAN", search::FairAggregation::POOLED_MEAN);
 
+    pybind11::class_<search::TerminalPricingTable>(m, "TerminalPricingTable")
+        .def(pybind11::init<>())
+        .def_readwrite("enabled", &search::TerminalPricingTable::enabled)
+        .def_readwrite("max_hp", &search::TerminalPricingTable::maxHp)
+        .def_readwrite("start_max_hp", &search::TerminalPricingTable::startMaxHp)
+        .def_readwrite("tracked_slots", &search::TerminalPricingTable::trackedSlots)
+        .def_readwrite("tracked_potion_ids", &search::TerminalPricingTable::trackedPotionIds)
+        .def_readwrite("values", &search::TerminalPricingTable::values)
+        .def_readwrite("extra_potion_bonus", &search::TerminalPricingTable::extraPotionBonus)
+        .def_readwrite("max_hp_bonus", &search::TerminalPricingTable::maxHpBonus)
+        .def_readwrite("turn_penalty", &search::TerminalPricingTable::turnPenalty);
+
     pybind11::class_<search::FairSearchConfig>(m, "FairSearchConfig")
         .def(pybind11::init<>())
         .def_readwrite("total_sims", &search::FairSearchConfig::totalSims)
@@ -1577,7 +1590,8 @@ PYBIND11_MODULE(slaythespire, m) {
         .def_readwrite("boss_sim_multiplier", &search::FairSearchConfig::bossSimMultiplier)
         .def_readwrite("fair", &search::FairSearchConfig::fair)
         .def_readwrite("aggregation", &search::FairSearchConfig::aggregation)
-        .def_readwrite("search_seed", &search::FairSearchConfig::searchSeed);
+        .def_readwrite("search_seed", &search::FairSearchConfig::searchSeed)
+        .def_readwrite("pricing", &search::FairSearchConfig::pricing);
 
     pybind11::class_<search::FairActionStat>(m, "FairActionStat")
         .def_readonly("action", &search::FairActionStat::action)
