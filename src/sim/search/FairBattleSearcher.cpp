@@ -50,20 +50,45 @@ namespace sts::search {
             return static_cast<double>(curHpTotal) / static_cast<double>(maxHpTotal);
         }
 
+        double evaluateLossState(const BattleContext &endBc) {
+            const bool couldHaveSpikers = endBc.encounter == MonsterEncounter::THREE_SHAPES
+                || endBc.encounter == MonsterEncounter::FOUR_SHAPES;
+            const double energyPenalty =
+                endBc.energyWasted * -0.2 * (couldHaveSpikers ? 0.0 : 1.0);
+            const double drawBonus = endBc.cardsDrawn * 0.03;
+            const double aliveScore = static_cast<double>(endBc.monsters.monstersAlive) * -1.0;
+            // Omit potionScore on loss so a dying bot never prefers dying with unused potions.
+            return (1.0 - nonMinionHpRatio(endBc)) * 10.0
+                + aliveScore
+                + energyPenalty
+                + drawBonus
+                + (static_cast<double>(endBc.turn) * 0.2);
+        }
+
+        double evaluateDefaultWinState(const BattleContext &endBc) {
+            const double potionScore = static_cast<double>(endBc.potionCount) * 4.0;
+            return 100.0 * (35.0 + endBc.player.curHp + potionScore - (endBc.turn * 0.01));
+        }
+
         EvalFnc makeTerminalEvalFnc(const TerminalPricingTable &pricing) {
-            if (!pricing.enabled || pricing.values.empty() || pricing.maxHp <= 0) {
-                return &BattleScumSearcher2::evaluateEndState;
-            }
-            const std::size_t nTracked = pricing.trackedSlots.size();
-            if (nTracked != pricing.trackedPotionIds.size() || nTracked > 5) {
-                return &BattleScumSearcher2::evaluateEndState;
-            }
-            const std::size_t hpStride = static_cast<std::size_t>(pricing.maxHp + 1);
-            const std::size_t required = (1ULL << nTracked) * hpStride;
-            if (pricing.values.size() < required) {
-                return &BattleScumSearcher2::evaluateEndState;
+            const bool validPricing =
+                pricing.enabled && !pricing.values.empty() && pricing.maxHp > 0
+                && pricing.trackedSlots.size() == pricing.trackedPotionIds.size()
+                && pricing.trackedSlots.size() <= 5
+                && pricing.values.size()
+                    >= (1ULL << pricing.trackedSlots.size())
+                        * static_cast<std::size_t>(pricing.maxHp + 1);
+            if (!validPricing) {
+                return [](const BattleContext &endBc) -> double {
+                    if (endBc.outcome == Outcome::PLAYER_VICTORY) {
+                        return evaluateDefaultWinState(endBc);
+                    }
+                    return evaluateLossState(endBc);
+                };
             }
 
+            const std::size_t nTracked = pricing.trackedSlots.size();
+            const std::size_t hpStride = static_cast<std::size_t>(pricing.maxHp + 1);
             return [&pricing, nTracked, hpStride](const BattleContext &endBc) -> double {
                 if (endBc.outcome == Outcome::PLAYER_VICTORY) {
                     const int hp = std::clamp(endBc.player.curHp, 0, pricing.maxHp);
@@ -85,20 +110,104 @@ namespace sts::search {
                         + static_cast<double>(maxHpGain) * pricing.maxHpBonus
                         - static_cast<double>(endBc.turn) * pricing.turnPenalty;
                 }
-
-                const bool couldHaveSpikers = endBc.encounter == MonsterEncounter::THREE_SHAPES
-                    || endBc.encounter == MonsterEncounter::FOUR_SHAPES;
-                const double energyPenalty =
-                    endBc.energyWasted * -0.2 * (couldHaveSpikers ? 0.0 : 1.0);
-                const double drawBonus = endBc.cardsDrawn * 0.03;
-                const double aliveScore = static_cast<double>(endBc.monsters.monstersAlive) * -1.0;
-                // Omit potionScore on loss so a dying bot never prefers dying with unused potions.
-                return (1.0 - nonMinionHpRatio(endBc)) * 10.0
-                    + aliveScore
-                    + energyPenalty
-                    + drawBonus
-                    + (static_cast<double>(endBc.turn) * 0.2);
+                return evaluateLossState(endBc);
             };
+        }
+
+        bool isDeterministicMoveMonster(MonsterId id) {
+            switch (id) {
+                case MonsterId::ACID_SLIME_S:
+                case MonsterId::SPIKE_SLIME_S:
+                case MonsterId::BEAR:
+                case MonsterId::ROMEO:
+                case MonsterId::BRONZE_AUTOMATON:
+                case MonsterId::CULTIST:
+                case MonsterId::GREMLIN_WIZARD:
+                case MonsterId::FAT_GREMLIN:
+                case MonsterId::MAD_GREMLIN:
+                case MonsterId::SNEAKY_GREMLIN:
+                case MonsterId::SHIELD_GREMLIN:
+                case MonsterId::HEXAGHOST:
+                case MonsterId::LAGAVULIN:
+                case MonsterId::LOOTER:
+                case MonsterId::MUGGER:
+                case MonsterId::SENTRY:
+                case MonsterId::SLIME_BOSS:
+                case MonsterId::SPHERIC_GUARDIAN:
+                case MonsterId::THE_GUARDIAN:
+                case MonsterId::EXPLODER:
+                case MonsterId::DAGGER:
+                case MonsterId::DONU:
+                case MonsterId::DECA:
+                case MonsterId::TRANSIENT:
+                case MonsterId::CORRUPT_HEART:
+                case MonsterId::SPIRE_SHIELD:
+                case MonsterId::SPIRE_SPEAR:
+                case MonsterId::TORCH_HEAD:
+                case MonsterId::POINTY:
+                case MonsterId::TASKMASTER:
+                    return true;
+                default:
+                    return false;
+            }
+        }
+
+        bool isForcedReactiveMove(MMID move) {
+            switch (move) {
+                case MMID::ACID_SLIME_L_SPLIT:
+                case MMID::SPIKE_SLIME_L_SPLIT:
+                case MMID::SLIME_BOSS_SPLIT:
+                case MMID::THE_GUARDIAN_DEFENSIVE_MODE:
+                case MMID::AWAKENED_ONE_REBIRTH:
+                case MMID::AWAKENED_ONE_DARK_ECHO:
+                case MMID::DARKLING_REGROW:
+                case MMID::SHELLED_PARASITE_STUNNED:
+                case MMID::SHELLED_PARASITE_FELL:
+                case MMID::BYRD_STUNNED:
+                case MMID::BYRD_FLY:
+                case MMID::BYRD_HEADBUTT:
+                case MMID::GENERIC_ESCAPE_MOVE:
+                case MMID::THE_CHAMP_ANGER:
+                case MMID::THE_CHAMP_EXECUTE:
+                case MMID::THE_MAW_DROOL:
+                case MMID::TIME_EATER_HASTE:
+                    return true;
+                default:
+                    return false;
+            }
+        }
+
+        void rerollHiddenMonsterMoves(BattleContext &bc) {
+            for (int i = 0; i < bc.monsters.monsterCount; ++i) {
+                auto &m = bc.monsters.arr[i];
+                if (!m.isAlive() || m.isHalfDead() || m.isEscaping() || m.id == MonsterId::INVALID) {
+                    continue;
+                }
+                if (isDeterministicMoveMonster(m.id) || isForcedReactiveMove(m.moveHistory[0])) {
+                    continue;
+                }
+                const MMID origMove0 = m.moveHistory[0];
+                const MMID origMove1 = m.moveHistory[1];
+                const int origMisc = m.miscInfo;
+                // Undo any miscInfo counter bump from the hidden original roll before resampling.
+                if (m.id == MonsterId::BOOK_OF_STABBING
+                    && m.moveHistory[0] == MMID::BOOK_OF_STABBING_MULTI_STAB
+                    && m.miscInfo > 0) {
+                    --m.miscInfo;
+                } else if (m.id == MonsterId::THE_CHAMP
+                    && m.moveHistory[0] == MMID::THE_CHAMP_DEFENSIVE_STANCE
+                    && (m.miscInfo & 0x3) > 0) {
+                    --m.miscInfo;
+                }
+                m.moveHistory[0] = origMove1;
+                m.moveHistory[1] = MMID::INVALID;
+                m.rollMove(bc);
+                if (m.moveHistory[0] == MMID::INVALID) {
+                    m.moveHistory[0] = origMove0;
+                    m.moveHistory[1] = origMove1;
+                    m.miscInfo = origMisc;
+                }
+            }
         }
 
     }  // namespace
@@ -108,8 +217,7 @@ namespace sts::search {
 
         // Strip and re-seed combat seed and every RNG stream so hidden future outcomes
         // (monster AI rolls, random card/potion generation, future shuffles) are hidden.
-        // Note: enemy intents for the current turn live on Monster::moveHistory[0] and stay
-        // intact; future Runic Dome support (Act 2+ boss relic) would hide intents too.
+        // When Runic Dome is held, current-turn stochastic enemy intents are also resampled.
         bc.seed = splitmix64(detSeed ^ 0x123456789ABCDEF0ULL);
         bc.aiRng = Random(splitmix64(detSeed ^ 0x9E3779B97F4A7C15ULL));
         bc.cardRandomRng = Random(splitmix64(detSeed ^ 0xBF58476D1CE4E5B9ULL));
@@ -148,6 +256,10 @@ namespace sts::search {
                 bc.cards.drawPile.begin(),
                 bc.cards.drawPile.end(),
                 java::Random(splitmix64(detSeed ^ 0x517CC1B727220A95ULL)));
+        }
+
+        if (bc.player.hasRelic<RelicId::RUNIC_DOME>()) {
+            rerollHiddenMonsterMoves(bc);
         }
 
         return bc;
@@ -202,13 +314,6 @@ namespace sts::search {
             ? std::max(1, std::min(cfg.numDeterminizations, simBudget))
             : 1;
 
-        const bool usingPricing =
-            cfg.pricing.enabled && !cfg.pricing.values.empty() && cfg.pricing.maxHp > 0
-            && cfg.pricing.trackedSlots.size() == cfg.pricing.trackedPotionIds.size()
-            && cfg.pricing.trackedSlots.size() <= 5
-            && cfg.pricing.values.size()
-                >= (1ULL << cfg.pricing.trackedSlots.size())
-                    * static_cast<std::size_t>(cfg.pricing.maxHp + 1);
         const EvalFnc evalFnc = makeTerminalEvalFnc(cfg.pricing);
 
         for (int d = 0; d < numDets; ++d) {
@@ -218,10 +323,8 @@ namespace sts::search {
             const BattleContext detBc = cfg.fair ? determinizeBattleContext(bc, detSeed) : bc;
 
             BattleScumSearcher2 searcher(detBc, evalFnc);
-            if (usingPricing) {
-                searcher.useNormalizedUct = true;
-                searcher.explorationParameter = std::sqrt(2.0);
-            }
+            searcher.useNormalizedUct = true;
+            searcher.explorationParameter = std::sqrt(2.0);
             searcher.search(simsD);
             result.simsUsed += searcher.root.simulationCount;
 
