@@ -78,6 +78,7 @@ MONSTER_POWER_IDS = {
     "PAINFUL_STABS": 38,
     "REGROW": 39,
 }
+MINION_LEADER_MONSTERS = {"GREMLIN_LEADER", "BRONZE_AUTOMATON", "REPTOMANCER", "THE_COLLECTOR"}
 IGNORED_MONSTER_POWERS = {"Split", "Explosive", "Unawakened"}  # Rebuilt from monster HP/moves.
 POTION_ALIASES = {"Potion Slot": "EMPTY_POTION_SLOT"}
 SMOKE_BOMB_ID = sts.potion_id_from_name("SMOKE_BOMB")
@@ -364,14 +365,23 @@ OBSERVABLE_MISC = {
     "GREEN_LOUSE_BITE": "move_base_damage",
     "HEXAGHOST_DIVIDER": "move_base_damage",
     "BOOK_OF_STABBING_MULTI_STAB": "move_hits",
+    "DARKLING_NIP": "move_base_damage",
 }
 
 
-def observable_misc(monster, key):
+def observable_misc(monster, key, ascension=0):
     """(known, value) for the simulator's hidden per-monster state."""
     if key == "AWAKENED_ONE":
         powers = monster.get("powers") or []
         return True, 0 if any((p.get("id") or p.get("name")) == "Unawakened" for p in powers) else 1
+    if key == "THE_GUARDIAN":
+        base = 40 if ascension >= 19 else (35 if ascension >= 9 else 30)
+        mode_shift = next(
+            (int(p.get("amount") or 0) for p in (monster.get("powers") or [])
+             if (p.get("id") or p.get("name")) == "Mode Shift"),
+            0,
+        )
+        return False, max(base, mode_shift)
     raw = monster.get("move_id")
     name = MOVE_NAMES.get((key, int(raw))) if raw is not None and int(raw) >= 0 else None
     field = OBSERVABLE_MISC.get(name)
@@ -381,26 +391,27 @@ def observable_misc(monster, key):
     return False, 0
 
 
-def monster_snapshot(monster):
+def monster_snapshot(monster, ascension=0):
     powers = monster.get("powers") or []
     key = monster_key(monster)
-    misc_known, misc_info = observable_misc(monster, key)
+    misc_known, misc_info = observable_misc(monster, key, ascension=ascension)
+    half_dead = bool(monster.get("half_dead", False))
     return {
         "misc_known": misc_known,
         "id": sts.monster_id_from_name(key),
         "current_hp": int(monster.get("current_hp") or 0),
         "max_hp": int(monster.get("max_hp") or 0),
         "block": int(monster.get("block") or 0),
-        "half_dead": bool(monster.get("half_dead", False)),
-        "is_gone": bool(monster.get("is_gone", False)),
+        "half_dead": half_dead,
+        "is_gone": bool(monster.get("is_gone", False)) and not half_dead,
         "move": move_id(monster),
         "last_move": move_id(monster, "last_move_id"),
         "misc_info": misc_info,
-        "powers": _monster_powers(key, powers),
+        "powers": _monster_powers(key, powers, half_dead=half_dead),
     }
 
 
-def _monster_powers(key, powers):
+def _monster_powers(key, powers, half_dead=False):
     names = [(power.get("id") or power.get("name")) for power in powers]
     out = [power_snapshot(power, "monster") for power, name in zip(powers, names)
            if name not in IGNORED_MONSTER_POWERS]
@@ -408,6 +419,13 @@ def _monster_powers(key, powers):
     # models it as ASLEEP. A Lagavulin still holding its Metallicize has not woken yet.
     if key == "LAGAVULIN" and "Metallicize" in names and MONSTER_POWER_IDS["ASLEEP"] not in [p["id"] for p in out]:
         out.append({"id": MONSTER_POWER_IDS["ASLEEP"], "amount": 1, "just_applied": False})
+    # LOCAL: the simulator marks minion leaders with MINION_LEADER so killing them ends the fight
+    # even while minions remain; CommunicationMod does not export this pseudo-power.
+    if (
+        (key in MINION_LEADER_MONSTERS or (key == "AWAKENED_ONE" and not half_dead and "Unawakened" not in names))
+        and MONSTER_POWER_IDS["MINION_LEADER"] not in [p["id"] for p in out]
+    ):
+        out.append({"id": MONSTER_POWER_IDS["MINION_LEADER"], "amount": 1, "just_applied": False})
     return out
 
 
@@ -418,20 +436,20 @@ def dead_monster(name, move):
             "last_move": sts.monster_move_id_from_name("INVALID"), "powers": []}
 
 
-def canonical_monsters(monsters):
+def canonical_monsters(monsters, ascension=0):
     indexed = [(index, monster) for index, monster in enumerate(monsters)
-               if not monster.get("is_gone")]
+               if not monster.get("is_gone") or monster.get("half_dead")]
     collector = next(((index, monster) for index, monster in indexed
                       if monster_key(monster) == "THE_COLLECTOR"), None)
     if collector:
         torches = [(index, monster) for index, monster in indexed
                    if monster_key(monster) == "TORCH_HEAD"][:2]
-        snapshots = [monster_snapshot(monster) for _, monster in torches]
+        snapshots = [monster_snapshot(monster, ascension=ascension) for _, monster in torches]
         target_map = [index for index, _ in torches]
         while len(snapshots) < 2:
             snapshots.append(dead_monster("TORCH_HEAD", "TORCH_HEAD_TACKLE"))
             target_map.append(-1)
-        snapshots.append(monster_snapshot(collector[1])); target_map.append(collector[0])
+        snapshots.append(monster_snapshot(collector[1], ascension=ascension)); target_map.append(collector[0])
         return snapshots, target_map
 
     leader = next(((index, monster) for index, monster in indexed
@@ -439,12 +457,12 @@ def canonical_monsters(monsters):
     if leader:
         minions = [(index, monster) for index, monster in indexed
                    if monster_key(monster) != "GREMLIN_LEADER"][:3]
-        snapshots = [monster_snapshot(monster) for _, monster in minions]
+        snapshots = [monster_snapshot(monster, ascension=ascension) for _, monster in minions]
         target_map = [index for index, _ in minions]
         while len(snapshots) < 3:
             snapshots.append(dead_monster("MAD_GREMLIN", "MAD_GREMLIN_SCRATCH"))
             target_map.append(-1)
-        snapshots.append(monster_snapshot(leader[1])); target_map.append(leader[0])
+        snapshots.append(monster_snapshot(leader[1], ascension=ascension)); target_map.append(leader[0])
         return snapshots, target_map
 
     automaton = next(((index, monster) for index, monster in indexed
@@ -452,13 +470,49 @@ def canonical_monsters(monsters):
     if automaton:
         orbs = [(index, monster) for index, monster in indexed
                 if monster_key(monster) == "BRONZE_ORB"][:2]
-        orb0 = monster_snapshot(orbs[0][1]) if len(orbs) >= 1 else dead_monster("BRONZE_ORB", "BRONZE_ORB_BEAM")
+        orb0 = monster_snapshot(orbs[0][1], ascension=ascension) if len(orbs) >= 1 else dead_monster("BRONZE_ORB", "BRONZE_ORB_BEAM")
         t0 = orbs[0][0] if len(orbs) >= 1 else -1
-        orb1 = monster_snapshot(orbs[1][1]) if len(orbs) >= 2 else dead_monster("BRONZE_ORB", "BRONZE_ORB_BEAM")
+        orb1 = monster_snapshot(orbs[1][1], ascension=ascension) if len(orbs) >= 2 else dead_monster("BRONZE_ORB", "BRONZE_ORB_BEAM")
         t1 = orbs[1][0] if len(orbs) >= 2 else -1
-        return [orb0, monster_snapshot(automaton[1]), orb1], [t0, automaton[0], t1]
+        return [orb0, monster_snapshot(automaton[1], ascension=ascension), orb1], [t0, automaton[0], t1]
 
-    return ([monster_snapshot(monster) for _, monster in indexed],
+    repto = next(((index, monster) for index, monster in indexed
+                  if monster_key(monster) == "REPTOMANCER"), None)
+    if repto:
+        slots = [dead_monster("DAGGER", "DAGGER_STAB") for _ in range(5)]
+        target_map = [-1] * 5
+        slots[2] = monster_snapshot(repto[1], ascension=ascension)
+        target_map[2] = repto[0]
+        left_daggers = [(i, m) for i, m in indexed if i < repto[0]]
+        right_daggers = [(i, m) for i, m in indexed if i > repto[0]]
+        overflow = []
+        if len(left_daggers) == 1:
+            slots[1] = monster_snapshot(left_daggers[0][1], ascension=ascension)
+            target_map[1] = left_daggers[0][0]
+        elif len(left_daggers) >= 2:
+            slots[0] = monster_snapshot(left_daggers[0][1], ascension=ascension)
+            target_map[0] = left_daggers[0][0]
+            slots[1] = monster_snapshot(left_daggers[1][1], ascension=ascension)
+            target_map[1] = left_daggers[1][0]
+            overflow.extend(left_daggers[2:])
+        if len(right_daggers) == 1:
+            slots[4] = monster_snapshot(right_daggers[0][1], ascension=ascension)
+            target_map[4] = right_daggers[0][0]
+        elif len(right_daggers) >= 2:
+            slots[3] = monster_snapshot(right_daggers[0][1], ascension=ascension)
+            target_map[3] = right_daggers[0][0]
+            slots[4] = monster_snapshot(right_daggers[1][1], ascension=ascension)
+            target_map[4] = right_daggers[1][0]
+            overflow.extend(right_daggers[2:])
+        for i, m in overflow:
+            for slot in (4, 1, 3, 0):
+                if target_map[slot] == -1:
+                    slots[slot] = monster_snapshot(m, ascension=ascension)
+                    target_map[slot] = i
+                    break
+        return slots, target_map
+
+    return ([monster_snapshot(monster, ascension=ascension) for _, monster in indexed],
             [index for index, _ in indexed])
 
 
@@ -474,7 +528,8 @@ def build_snapshot(game_state, counters=None):
     combat = game_state.get("combat_state") or {}
     player = combat.get("player") or {}
     player_powers = player.get("powers") or []
-    monsters, target_map = canonical_monsters(combat.get("monsters") or [])
+    ascension = int(game_state.get("ascension_level") or 0)
+    monsters, target_map = canonical_monsters(combat.get("monsters") or [], ascension=ascension)
     berserk_energy = sum(int(power.get("amount") or 0) for power in player_powers
                          if (power.get("id") or power.get("name")) == "Berserk")
     counters = counters or {}
@@ -482,7 +537,7 @@ def build_snapshot(game_state, counters=None):
         # LOCAL: the game reports the seed as a signed Java long; the simulator wants it unsigned.
         "seed": int(game_state.get("seed") or 0) & 0xFFFFFFFFFFFFFFFF,
         "floor": int(game_state.get("floor") or 0),
-        "ascension": int(game_state.get("ascension_level") or 0),
+        "ascension": ascension,
         "encounter": encounter_id(combat.get("monsters") or []),
         "turn": int(combat.get("turn") or 1),
         "cards_played_this_turn": int(counters.get("cards", 0)),

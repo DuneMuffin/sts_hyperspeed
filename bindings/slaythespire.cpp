@@ -272,7 +272,7 @@ namespace {
             monster.maxHp = py::cast<int>(src["max_hp"]);
             monster.block = py::cast<int>(src["block"]);
             monster.halfDead = src.contains("half_dead") && py::cast<bool>(src["half_dead"]);
-            monster.isEscapingB = src.contains("is_gone") && py::cast<bool>(src["is_gone"]);
+            monster.isEscapingB = !monster.halfDead && src.contains("is_gone") && py::cast<bool>(src["is_gone"]);
             monster.moveHistory[0] = static_cast<MMID>(py::cast<int>(src["move"]));
             monster.moveHistory[1] = src.contains("last_move")
                 ? static_cast<MMID>(py::cast<int>(src["last_move"])) : MMID::INVALID;
