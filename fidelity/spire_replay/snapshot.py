@@ -316,6 +316,11 @@ def power_snapshot(power, owner):
         description = str(power.get("description") or "")
         return {"id": helper("THE_BOMB"), "amount": 50 if re.search(r"\b50\b", description) else 40,
                 "bomb_turns": max(1, min(3, int(power.get("amount") or 1))), "just_applied": False}
+    if owner == "player" and identifier == "Panache":
+        return {"id": helper("PANACHE"),
+                "amount": int(power.get("damage") or 10),
+                "panache_counter": int(power.get("amount") or 5),
+                "just_applied": False}
     if owner == "monster" and identifier == "Stasis":
         raise ValueError("unsupported stateful monster power: Stasis card identity unavailable")
     if owner == "player":

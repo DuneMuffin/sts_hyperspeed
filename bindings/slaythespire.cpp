@@ -223,6 +223,11 @@ namespace {
                         case 2: bc.player.bomb2 += amount; break;
                         default: bc.player.bomb3 += amount; break;
                     }
+                } else if (status == PlayerStatus::PANACHE) {
+                    setPlayerStatus(bc.player, status, amount,
+                        power.contains("just_applied") && py::cast<bool>(power["just_applied"]));
+                    bc.player.panacheCounter = static_cast<std::int8_t>(
+                        power.contains("panache_counter") ? py::cast<int>(power["panache_counter"]) : 5);
                 } else {
                     setPlayerStatus(bc.player, status, amount,
                         power.contains("just_applied") && py::cast<bool>(power["just_applied"]));
