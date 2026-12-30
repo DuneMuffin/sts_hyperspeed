@@ -1865,10 +1865,12 @@ void BattleContext::onUsePowerCard() {
         mummifiedHandOnUsePower();
     }
 
-//    auto &m = monsters.optionMap[2];
-//    if (m.hasStatusInternal<MS::CURIOSITY>()) {
-//        m.buff<MS::STRENGTH>(m.getStatus<MS::CURIOSITY>());
-//    }
+    for (int i = 0; i < monsters.monsterCount; ++i) {
+        auto &m = monsters.arr[i];
+        if (!m.isDeadOrEscaped() && m.hasStatus<MS::CURIOSITY>()) {
+            m.buff<MS::STRENGTH>(m.getStatus<MS::CURIOSITY>());
+        }
+    }
 }
 
 void BattleContext::onUseStatusOrCurseCard() {
@@ -3008,10 +3010,12 @@ void BattleContext::chooseExhaustOneCard(int handIdx) {
 
 
 void BattleContext::chooseExhumeCard(int exhaustIdx) {
-    // todo game handles corruption here
     auto c = cards.exhaustPile[exhaustIdx];
     cards.removeFromExhaustPile(exhaustIdx);
     cards.notifyAddCardToCombat(c);
+    if (player.hasStatus<PS::CORRUPTION>() && c.getType() == CardType::SKILL) {
+        c.setCostForTurn(-9);
+    }
 
     moveToHandHelper(c);
 }
