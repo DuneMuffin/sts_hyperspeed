@@ -447,6 +447,17 @@ def canonical_monsters(monsters):
         snapshots.append(monster_snapshot(leader[1])); target_map.append(leader[0])
         return snapshots, target_map
 
+    automaton = next(((index, monster) for index, monster in indexed
+                      if monster_key(monster) == "BRONZE_AUTOMATON"), None)
+    if automaton:
+        orbs = [(index, monster) for index, monster in indexed
+                if monster_key(monster) == "BRONZE_ORB"][:2]
+        orb0 = monster_snapshot(orbs[0][1]) if len(orbs) >= 1 else dead_monster("BRONZE_ORB", "BRONZE_ORB_BEAM")
+        t0 = orbs[0][0] if len(orbs) >= 1 else -1
+        orb1 = monster_snapshot(orbs[1][1]) if len(orbs) >= 2 else dead_monster("BRONZE_ORB", "BRONZE_ORB_BEAM")
+        t1 = orbs[1][0] if len(orbs) >= 2 else -1
+        return [orb0, monster_snapshot(automaton[1]), orb1], [t0, automaton[0], t1]
+
     return ([monster_snapshot(monster) for _, monster in indexed],
             [index for index, _ in indexed])
 

@@ -364,7 +364,7 @@ void Monster::attackedUnblockedHelper(BattleContext &bc, int damage) { // todo, 
         if (flight == 1) {
             setMove(MMID::BYRD_STUNNED);
         }
-        setStatus<MS::FLIGHT>(flight-1);
+        decrementStatus<MS::FLIGHT>(1);
 
     } else if (hasStatus<MS::MALLEABLE>() || hasStatus<MS::REACTIVE>()) {
         if (hasStatus<MS::MALLEABLE>()) {
