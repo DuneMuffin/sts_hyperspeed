@@ -314,6 +314,16 @@ namespace {
                 }
             }
         }
+        bc.player.cardDrawPerTurn = 5;
+        if (bc.player.hasRelic<RelicId::SNECKO_EYE>()) {
+            bc.player.cardDrawPerTurn += 2;
+        }
+        if (bc.player.hasRelic<RelicId::RING_OF_THE_SERPENT>()) {
+            bc.player.cardDrawPerTurn += 1;
+        }
+        if (bc.player.hasStatus<PlayerStatus::DRAW_REDUCTION>()) {
+            --bc.player.cardDrawPerTurn;
+        }
         return bc;
     }
 }
