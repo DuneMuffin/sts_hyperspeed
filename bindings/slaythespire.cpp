@@ -59,20 +59,27 @@ namespace {
         throw std::invalid_argument("unknown enum name: " + name);
     }
 
-    CardInstance snapshotCard(const py::dict &src, int uniqueId) {
+    CardInstance snapshotCard(const py::dict &src, int uniqueId, bool preserveMummifiedZero = false, bool hasCorruption = false) {
         const auto id = static_cast<CardId>(py::cast<int>(src["id"]));
         if (id == CardId::INVALID) throw std::invalid_argument("snapshot card id is INVALID");
         const int upgrades = src.contains("upgrades") ? py::cast<int>(src["upgrades"]) : 0;
         CardInstance card(id, upgrades > 0);
         card.uniqueId = static_cast<std::int16_t>(uniqueId);
-        if (src.contains("misc")) card.specialData = static_cast<std::int16_t>(py::cast<int>(src["misc"]));
+        if (id == CardId::SEARING_BLOW) {
+            card.specialData = static_cast<std::int16_t>(upgrades);
+        } else if (src.contains("misc")) {
+            card.specialData = static_cast<std::int16_t>(py::cast<int>(src["misc"]));
+        }
         if (src.contains("cost")) {
             // The real game's JSON reports one cost per card. Use it for the combat cost too, so
             // cards whose cost changed for the whole combat (Blood for Blood, Madness) keep it
             // after the per-turn cost resets.
             const int cost = py::cast<int>(src["cost"]);
             card.costForTurn = static_cast<std::int8_t>(cost);
-            if (cost >= 0) card.cost = static_cast<std::int8_t>(cost);
+            const bool keepBase = preserveMummifiedZero && cost == 0 && card.cost > 0
+                && !card.isBloodCard()
+                && !(hasCorruption && card.getType() == CardType::SKILL);
+            if (cost >= 0 && !keepBase) card.cost = static_cast<std::int8_t>(cost);
         }
         return card;
     }
@@ -235,11 +242,29 @@ namespace {
             }
         }
 
+        if (snapshot.contains("relics")) {
+            for (const auto item : py::cast<py::list>(snapshot["relics"])) {
+                const auto relic = py::cast<py::dict>(item);
+                const int id = py::cast<int>(relic["id"]);
+                if (id < 64) bc.player.relicBits0 |= 1ULL << id;
+                else if (id < 128) bc.player.relicBits1 |= 1ULL << (id - 64);
+                if (relic.contains("counter")) {
+                    const int counter = py::cast<int>(relic["counter"]);
+                    if (counter >= 0) setRelicCounter(bc.player, static_cast<RelicId>(id), counter);
+                }
+            }
+        }
+        bc.player.haveUsedNecronomiconThisTurn = snapshot.contains("necronomicon_used") && py::cast<bool>(snapshot["necronomicon_used"]);
+
+        const bool preserveMummifiedZero = bc.player.hasRelic<RelicId::MUMMIFIED_HAND>()
+            && !bc.player.hasStatus<PlayerStatus::CONFUSED>();
+        const bool hasCorruption = bc.player.hasStatus<PlayerStatus::CORRUPTION>();
+
         bc.cards = CardManager();
         int uniqueId = 0;
         const auto loadCards = [&](const char *key, auto &target, auto notify) {
             for (const auto item : py::cast<py::list>(snapshot[key])) {
-                auto card = snapshotCard(py::cast<py::dict>(item), uniqueId++);
+                auto card = snapshotCard(py::cast<py::dict>(item), uniqueId++, preserveMummifiedZero, hasCorruption);
                 bc.cards.notifyAddCardToCombat(card);
                 (bc.cards.*notify)(card);
                 target.push_back(card);
@@ -247,7 +272,7 @@ namespace {
         };
         for (const auto item : py::cast<py::list>(snapshot["hand"])) {
             if (bc.cards.cardsInHand >= CardManager::MAX_HAND_SIZE) throw std::invalid_argument("snapshot hand exceeds simulator capacity");
-            auto card = snapshotCard(py::cast<py::dict>(item), uniqueId++);
+            auto card = snapshotCard(py::cast<py::dict>(item), uniqueId++, preserveMummifiedZero, hasCorruption);
             bc.cards.notifyAddCardToCombat(card);
             bc.cards.notifyAddToHand(card);
             bc.cards.hand[bc.cards.cardsInHand++] = card;
@@ -255,8 +280,7 @@ namespace {
         loadCards("draw_pile", bc.cards.drawPile, &CardManager::notifyAddToDrawPile);
         loadCards("discard_pile", bc.cards.discardPile, &CardManager::notifyAddToDiscardPile);
         for (const auto item : py::cast<py::list>(snapshot["exhaust_pile"])) {
-            auto card = snapshotCard(py::cast<py::dict>(item), uniqueId++);
-            bc.cards.notifyAddCardToCombat(card);
+            auto card = snapshotCard(py::cast<py::dict>(item), uniqueId++, preserveMummifiedZero, hasCorruption);
             bc.cards.exhaustPile.push_back(card);
         }
         bc.cards.nextUniqueCardId = uniqueId;
@@ -305,18 +329,6 @@ namespace {
             for (int i = 0; i < bc.potionCapacity; ++i) {
                 bc.potions[i] = static_cast<Potion>(py::cast<int>(potions[i]));
                 if (bc.potions[i] != Potion::EMPTY_POTION_SLOT) ++bc.potionCount;
-            }
-        }
-        if (snapshot.contains("relics")) {
-            for (const auto item : py::cast<py::list>(snapshot["relics"])) {
-                const auto relic = py::cast<py::dict>(item);
-                const int id = py::cast<int>(relic["id"]);
-                if (id < 64) bc.player.relicBits0 |= 1ULL << id;
-                else if (id < 128) bc.player.relicBits1 |= 1ULL << (id - 64);
-                if (relic.contains("counter")) {
-                    const int counter = py::cast<int>(relic["counter"]);
-                    if (counter >= 0) setRelicCounter(bc.player, static_cast<RelicId>(id), counter);
-                }
             }
         }
         bc.player.cardDrawPerTurn = 5;
@@ -1492,6 +1504,7 @@ PYBIND11_MODULE(slaythespire, m) {
             player["cards_played_this_turn"] = static_cast<int>(bc.player.cardsPlayedThisTurn);
             player["attacks_played_this_turn"] = static_cast<int>(bc.player.attacksPlayedThisTurn);
             player["skills_played_this_turn"] = static_cast<int>(bc.player.skillsPlayedThisTurn);
+            player["necronomicon_used"] = bc.player.haveUsedNecronomiconThisTurn;
             player["cards_discarded_this_turn"] = static_cast<int>(bc.player.cardsDiscardedThisTurn);
             player["times_damaged"] = static_cast<int>(bc.player.timesDamagedThisCombat);
             player["bombs"] = py::make_tuple(bc.player.bomb1, bc.player.bomb2, bc.player.bomb3);

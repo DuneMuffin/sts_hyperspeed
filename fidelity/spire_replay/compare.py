@@ -217,7 +217,8 @@ def _turn_counters(result, ended):
         return {}
     player = result.state_dict()["player"]
     return {"cards": player["cards_played_this_turn"], "attacks": player["attacks_played_this_turn"],
-            "skills": player["skills_played_this_turn"]}
+            "skills": player["skills_played_this_turn"],
+            "necronomicon_used": bool(player.get("necronomicon_used", False))}
 
 
 def _hidden_state(result):

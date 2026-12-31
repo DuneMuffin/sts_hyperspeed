@@ -571,6 +571,7 @@ def build_snapshot(game_state, counters=None):
         "cards_played_this_turn": int(counters.get("cards", 0)),
         "attacks_played_this_turn": int(counters.get("attacks", 0)),
         "skills_played_this_turn": int(counters.get("skills", 0)),
+        "necronomicon_used": bool(counters.get("necronomicon_used", False)),
         "cards_discarded_this_turn": int(combat.get("cards_discarded_this_turn") or 0),
         "times_damaged": int(combat.get("times_damaged") or 0),
         "player": {
