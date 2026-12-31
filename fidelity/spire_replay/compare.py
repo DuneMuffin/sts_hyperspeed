@@ -35,8 +35,18 @@ def _card_cost(card):
     return int(card["cost_for_turn"] if "cost_for_turn" in card else card["cost"])
 
 
+_REACTIVE_STATUS_ID = int(sts.monster_status_id_from_name("REACTIVE"))
+
+
 def _powers(powers):
     return {int(p["id"]): int(p["amount"]) for p in powers}
+
+
+def _monster_powers(powers):
+    out = _powers(powers)
+    if _REACTIVE_STATUS_ID in out:
+        out[_REACTIVE_STATUS_ID] = 1
+    return out
 
 
 def real_view(snapshot):
@@ -47,7 +57,7 @@ def real_view(snapshot):
         "player": {"hp": player["current_hp"], "block": player["block"], "energy": player["energy"],
                    "powers": _powers(p for p in player["powers"] if "bomb_turns" not in p)},
         "monsters": [{"id": m["id"], "hp": m["current_hp"], "block": m["block"], "move": m["move"],
-                      "powers": _powers(m["powers"])}
+                      "powers": _monster_powers(m["powers"])}
                      for m in snapshot["monsters"] if not m["is_gone"] and m["current_hp"] > 0],
         "hand": [_card_key(c) for c in snapshot["hand"]],
         "hand_costs": [_card_cost(c) for c in snapshot["hand"]],
@@ -68,7 +78,7 @@ def sim_view(battle):
         "player": {"hp": player["current_hp"], "block": player["block"], "energy": player["energy"],
                    "powers": _powers(player["powers"])},
         "monsters": [{"id": m["id"], "hp": m["current_hp"], "block": m["block"], "move": m["move"],
-                      "powers": _powers(m["powers"])}
+                      "powers": _monster_powers(m["powers"])}
                      for m in state["monsters"] if not m["is_gone"] and m["current_hp"] > 0],
         "hand": [_card_key(c) for c in state["hand"]],
         "hand_costs": [_card_cost(c) for c in state["hand"]],

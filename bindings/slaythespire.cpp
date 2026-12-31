@@ -132,8 +132,8 @@ namespace {
             case MonsterStatus::THIEVERY:
             case MonsterStatus::THORNS:
             case MonsterStatus::TIME_WARP: monster.uniquePower0 = amount; break;
+            case MonsterStatus::REACTIVE: monster.uniquePower1 = 0; break;
             case MonsterStatus::INVINCIBLE:
-            case MonsterStatus::REACTIVE:
             case MonsterStatus::SHARP_HIDE: monster.uniquePower1 = amount; break;
             default: break;
         }

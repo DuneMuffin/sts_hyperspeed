@@ -501,8 +501,13 @@ def canonical_monsters(monsters, ascension=0):
             target_map[1] = left_daggers[1][0]
             overflow.extend(left_daggers[2:])
         if len(right_daggers) == 1:
-            slots[4] = monster_snapshot(right_daggers[0][1], ascension=ascension)
-            target_map[4] = right_daggers[0][0]
+            has_dead_after = any(
+                monster_key(m) == "DAGGER" and m.get("is_gone")
+                for m in monsters[right_daggers[0][0] + 1:]
+            )
+            r_slot = 3 if has_dead_after else 4
+            slots[r_slot] = monster_snapshot(right_daggers[0][1], ascension=ascension)
+            target_map[r_slot] = right_daggers[0][0]
         elif len(right_daggers) >= 2:
             slots[3] = monster_snapshot(right_daggers[0][1], ascension=ascension)
             target_map[3] = right_daggers[0][0]

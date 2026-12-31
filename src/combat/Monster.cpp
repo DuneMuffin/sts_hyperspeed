@@ -372,7 +372,7 @@ void Monster::attackedUnblockedHelper(BattleContext &bc, int damage) { // todo, 
             bc.addToBot( Actions::MonsterGainBlock(this->idx, malleable) );
             setStatus<MS::MALLEABLE>(malleable+1);
         }
-        if (hasStatus<MS::REACTIVE>()) {
+        if (hasStatus<MS::REACTIVE>() && damage < curHp) {
             if (getStatus<MS::REACTIVE>() == 0) {
                 setStatus<MS::REACTIVE>(1);
                 bc.addToBot( Actions::ReactiveRollMove() );
@@ -393,6 +393,10 @@ void Monster::attackedUnblockedHelper(BattleContext &bc, int damage) { // todo, 
     } else if (hasStatus<MS::SHIFTING>()) {
         addDebuff<MS::STRENGTH>(-damage);
         buff<MS::SHACKLED>(damage);
+    }
+
+    if (hasStatus<MS::ANGRY>()) { // onAttacked (only when unblocked damage > 0)
+        buff<MS::STRENGTH>(getStatus<MS::ANGRY>());
     }
 
     curHp -= damage;
@@ -419,10 +423,6 @@ void Monster::attacked(BattleContext &bc, int damage) {
         if (damage > 0) {
             damage = 1;
         }
-    }
-
-    if (hasStatus<MS::ANGRY>()) { // onAttacked
-        buff<MS::STRENGTH>(getStatus<MS::ANGRY>());
     }
 
     const bool hadBlock = block > 0;
