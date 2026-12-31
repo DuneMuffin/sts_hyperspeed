@@ -5,7 +5,10 @@ import com.evacipated.cardcrawl.modthespire.lib.SpirePatch;
 import com.evacipated.cardcrawl.modthespire.lib.SpirePostfixPatch;
 import com.evacipated.cardcrawl.modthespire.lib.SpirePrefixPatch;
 import com.evacipated.cardcrawl.modthespire.lib.SpireReturn;
+import com.megacrit.cardcrawl.dungeons.AbstractDungeon;
+import com.megacrit.cardcrawl.rooms.AbstractRoom;
 import communicationmod.CommandExecutor;
+import communicationmod.GameStateListener;
 import communicationmod.InvalidCommandException;
 
 import java.util.ArrayList;
@@ -31,6 +34,14 @@ public class ConsoleCommandPatch {
             }
             String[] tokens = rawArgs.split("\\s+");
             ConsoleCommand.execute(tokens);
+            GameStateListener.registerStateChange();
+            String sub = tokens[0];
+            if (!sub.equalsIgnoreCase("fight") && !sub.equalsIgnoreCase("kill")) {
+                AbstractRoom room = AbstractDungeon.getCurrRoom();
+                if (room == null || room.phase != AbstractRoom.RoomPhase.COMBAT) {
+                    GameStateListener.setTimeout(10);
+                }
+            }
             return SpireReturn.Return(true);
         }
     }
