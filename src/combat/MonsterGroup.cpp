@@ -39,24 +39,13 @@ int MonsterGroup::getAliveCount() const {
 
 int MonsterGroup::getRandomMonsterIdx(Random &rng, bool aliveOnly) const {
     if (aliveOnly) {
-        if (monstersAlive == 0) {
+        if (monstersAlive <= 0) {
             return -1;
         } else {
             int aliveIdx = rng.random(monstersAlive-1);
 
-            int i = 0;
             int aliveEncountered = 0;
-            while (true) {
-#ifdef sts_asserts
-                // seed 11195
-                if (i >= monsterCount) {
-                    std::cerr << monsterIdStrings[static_cast<int>(arr[0].id)] << " "
-                    << monsterIdStrings[static_cast<int>(arr[1].id)] << " "
-                    << "count:" << monsterCount << " "
-                    << "alive:" << monstersAlive << std::endl;
-                    assert(false);
-                }
-#endif
+            for (int i = 0; i < monsterCount; ++i) {
                 if (!arr[i].isDeadOrEscaped()) {
                     if (aliveEncountered == aliveIdx) {
                         return i;
@@ -64,12 +53,19 @@ int MonsterGroup::getRandomMonsterIdx(Random &rng, bool aliveOnly) const {
                         ++aliveEncountered;
                     }
                 }
-                ++i;
             }
-
+#ifdef sts_asserts
+            // seed 11195
+            std::cerr << monsterIdStrings[static_cast<int>(arr[0].id)] << " "
+                      << monsterIdStrings[static_cast<int>(arr[1].id)] << " "
+                      << "count:" << monsterCount << " "
+                      << "alive:" << monstersAlive << std::endl;
+            assert(false);
+#endif
+            return getFirstTargetable();
         }
     } else {
-        return rng.random(monsterCount - 1);
+        return monsterCount > 0 ? rng.random(monsterCount - 1) : -1;
     }
 }
 

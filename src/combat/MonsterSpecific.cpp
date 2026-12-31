@@ -3402,6 +3402,9 @@ void Monster::spawnBronzeOrbs(BattleContext &bc) {
     auto &orb1 = bc.monsters.arr[0];
     auto &orb2 = bc.monsters.arr[2];
 
+    orb1 = Monster();
+    orb2 = Monster();
+
     orb1.construct(bc, MonsterId::BRONZE_ORB, 0);
     orb2.construct(bc, MonsterId::BRONZE_ORB, 2);
 
