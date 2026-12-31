@@ -15,7 +15,7 @@ OUT="$HERE/build"
 rm -rf "$OUT"; mkdir -p "$OUT/classes"
 javac -source 8 -target 8 -encoding UTF-8 \
   -cp "$RES/desktop-1.0.jar:$WS/1605833019/BaseMod.jar:$WS/2131373661/CommunicationMod.jar:$WS/1605060445/ModTheSpire.jar" \
-  -d "$OUT/classes" "$HERE/src/steamstateexport/CombatStatePatch.java"
+  -d "$OUT/classes" "$HERE/src/steamstateexport/"*.java
 cp "$HERE/ModTheSpire.json" "$OUT/classes/"
 jar cf "$OUT/SteamStateExport.jar" -C "$OUT/classes" .
 echo "Built $OUT/SteamStateExport.jar"

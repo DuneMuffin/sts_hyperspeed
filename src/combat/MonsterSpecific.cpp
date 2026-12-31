@@ -542,6 +542,7 @@ void Monster::takeTurn(BattleContext &bc) {     // todo, maybe for monsters that
         case MMID::BYRD_HEADBUTT:
             attackPlayerHelper(bc, 3);
             setMove(MMID::BYRD_FLY);
+            bc.noOpRollMove();
             break;
 
         case MMID::BYRD_PECK:
