@@ -517,6 +517,24 @@ def canonical_monsters(monsters, ascension=0):
                     break
         return slots, target_map
 
+    if any(monster_key(m) == "SLIME_BOSS" and m.get("is_gone") for m in monsters) and indexed:
+        slots = [
+            dead_monster("SPIKE_SLIME_M", "SPIKE_SLIME_M_FLAME_TACKLE"),
+            dead_monster("SPIKE_SLIME_M", "SPIKE_SLIME_M_FLAME_TACKLE"),
+            dead_monster("ACID_SLIME_M", "ACID_SLIME_M_TACKLE"),
+            dead_monster("ACID_SLIME_M", "ACID_SLIME_M_TACKLE"),
+        ]
+        target_map = [-1, -1, -1, -1]
+        spikes = [(i, m) for i, m in indexed if monster_key(m) in ("SPIKE_SLIME_L", "SPIKE_SLIME_M")][:2]
+        acids = [(i, m) for i, m in indexed if monster_key(m) in ("ACID_SLIME_L", "ACID_SLIME_M")][:2]
+        for slot, (i, m) in enumerate(spikes):
+            slots[slot] = monster_snapshot(m, ascension=ascension)
+            target_map[slot] = i
+        for offset, (i, m) in enumerate(acids):
+            slots[2 + offset] = monster_snapshot(m, ascension=ascension)
+            target_map[2 + offset] = i
+        return slots, target_map
+
     return ([monster_snapshot(monster, ascension=ascension) for _, monster in indexed],
             [index for index, _ in indexed])
 
